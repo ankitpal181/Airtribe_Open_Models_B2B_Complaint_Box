@@ -38,14 +38,18 @@ src/
 
 ---
 
-## API Endpoints
+## API Endpoints & Schemas
+
+> 📄 **Full OpenAPI 3.0 Specification:** [`openapi.yaml`](file:///Users/ankitpal/Desktop/Loop/Airtribe/openapi.yaml) (importable in Swagger UI / Postman)  
+> 📖 **API Contract & Schema Guide:** [`API_CONTRACT.md`](file:///Users/ankitpal/Desktop/Loop/Airtribe/API_CONTRACT.md)
 
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/orders` | Returns list of past orders for the retailer |
 | `POST` | `/orders/{order_id}/complaints` | Raises a new complaint ticket |
+| `GET` | `/complaints` | Fetches filtered complaints for analytics |
 
-**POST body:**
+**POST `/orders/{order_id}/complaints` body:**
 ```json
 {
   "type": "damaged",

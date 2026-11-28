@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getOrders, postComplaint } from './api';
+import AnalyticsPage from './AnalyticsPage';
 
 const COMPLAINT_TYPES = [
   { value: 'wrong_product',   label: 'Wrong Product Delivered' },
@@ -418,6 +419,7 @@ function StepDone({ order, complaint, onReset }) {
 
 // ─── App Shell ────────────────────────────────────────────────────────────────
 export default function App() {
+  const [page, setPage] = useState('retailer'); // 'retailer' | 'analytics'
   const [step, setStep] = useState(0);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [complaint, setComplaint] = useState(null);
@@ -425,6 +427,13 @@ export default function App() {
   const handleSelectOrder = (order) => { setSelectedOrder(order); setStep(1); };
   const handleSubmit = (data) => { setComplaint(data); setStep(2); };
   const handleReset = () => { setStep(0); setSelectedOrder(null); setComplaint(null); };
+
+  const tabStyle = (active) => ({
+    padding: '6px 16px', borderRadius: 8, fontWeight: 600, fontSize: '0.82rem',
+    cursor: 'pointer', border: 'none', transition: 'all 0.15s',
+    background: active ? '#6d28d9' : 'transparent',
+    color: active ? '#fff' : '#7c6fa0',
+  });
 
   return (
     <>
@@ -444,13 +453,27 @@ export default function App() {
             borderRadius: 99, border: '1px solid rgba(109,40,217,0.2)',
           }}>Wholesale</span>
         </div>
-        <span style={{ fontSize: '0.78rem', color: '#9b8fc4' }}>Retailer Portal</span>
+
+        {/* Page tabs */}
+        <div style={{ display: 'flex', gap: 4, background: '#f5f4fa', padding: 4, borderRadius: 10 }}>
+          <button id="tab-retailer" onClick={() => setPage('retailer')} style={tabStyle(page === 'retailer')}>
+            🛒 Raise Complaint
+          </button>
+          <button id="tab-analytics" onClick={() => setPage('analytics')} style={tabStyle(page === 'analytics')}>
+            📊 Analytics
+          </button>
+        </div>
       </header>
 
-      {/* Steps */}
-      {step === 0 && <StepOrders onSelect={handleSelectOrder} />}
-      {step === 1 && <StepComplaint order={selectedOrder} onBack={() => setStep(0)} onSubmit={handleSubmit} />}
-      {step === 2 && <StepDone order={selectedOrder} complaint={complaint} onReset={handleReset} />}
+      {/* Pages */}
+      {page === 'retailer' && (
+        <>
+          {step === 0 && <StepOrders onSelect={handleSelectOrder} />}
+          {step === 1 && <StepComplaint order={selectedOrder} onBack={() => setStep(0)} onSubmit={handleSubmit} />}
+          {step === 2 && <StepDone order={selectedOrder} complaint={complaint} onReset={handleReset} />}
+        </>
+      )}
+      {page === 'analytics' && <AnalyticsPage />}
     </>
   );
 }
