@@ -1,0 +1,25 @@
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+
+async function request(path, options = {}) {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    headers: { 'Content-Type': 'application/json', ...options.headers },
+    ...options,
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ message: res.statusText }));
+    throw new Error(error.message || `Request failed: ${res.status}`);
+  }
+
+  return res.json();
+}
+
+/** GET /orders — fetch the retailer's past orders */
+export const getOrders = () => request('/orders');
+
+/** POST /orders/{orderId}/complaints — raise a new complaint ticket */
+export const postComplaint = ({ orderId, ...rest }) =>
+  request(`/orders/${orderId}/complaints`, {
+    method: 'POST',
+    body: JSON.stringify(rest),
+  });
