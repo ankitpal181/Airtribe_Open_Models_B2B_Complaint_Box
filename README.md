@@ -1,0 +1,97 @@
+# 🧴 Fragrances — Retailer Complaint Portal
+
+A lightweight React + Vite app that lets retailers raise complaints against their perfume wholesale orders — no login required.
+
+---
+
+## User Flow
+
+```
+Orders List  →  Complaint Form  →  Ticket Confirmation
+```
+
+1. **Orders** — fetches past orders from the backend and lists them.
+2. **Complaint** — retailer picks a complaint type and describes the issue.
+3. **Confirmation** — ticket ID returned from the backend is displayed.
+
+---
+
+## Tech Stack
+
+| Layer | Choice |
+|---|---|
+| Framework | React (Vite) |
+| Styling | Vanilla CSS (inline styles, CSS variables) |
+| API | Fetch — centralised in `src/api.js` |
+| Backend | External service (not included) |
+
+---
+
+## Project Structure
+
+```
+src/
+├── api.js          # API service layer (GET /orders, POST /orders/:id/complaints)
+├── App.jsx         # All 3 steps in a single component file
+└── index.css       # Base styles / design tokens
+```
+
+---
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/orders` | Returns list of past orders for the retailer |
+| `POST` | `/orders/{order_id}/complaints` | Raises a new complaint ticket |
+
+**POST body:**
+```json
+{
+  "type": "damaged",
+  "description": "3 bottles were broken on arrival."
+}
+```
+
+---
+
+## Getting Started
+
+### 1. Install dependencies
+```bash
+npm install
+```
+
+### 2. Configure the backend URL
+
+Copy `.env.example` and set your backend's base URL:
+```bash
+cp .env.example .env
+```
+```env
+VITE_API_BASE_URL=http://localhost:3001
+```
+
+### 3. Run the dev server
+```bash
+npm run dev
+```
+
+App runs at **http://localhost:5173**
+
+### 4. Build for production
+```bash
+npm run build
+```
+
+---
+
+## Complaint Types
+
+- Wrong Product Delivered
+- Damaged / Broken Bottle
+- Missing / Short Shipment
+- Near-Expiry Product
+- Authenticity Concern
+- Late Delivery
+- Other
