@@ -195,24 +195,12 @@ function StepOrders({ onSelect }) {
                 <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#1a1733', marginBottom: 4 }}>
                   {order.id}
                 </div>
-                <div style={{ fontSize: '0.78rem', color: '#7c6fa0', marginBottom: 10 }}>
-                  📅 {order.date}
+                <div style={{ fontSize: '0.78rem', color: '#7c6fa0', marginBottom: 4 }}>
+                  {order.retailer}
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  {order.items.map((item) => (
-                    <div key={item} style={{ fontSize: '0.8rem', color: '#3d3561' }}>• {item}</div>
-                  ))}
+                <div style={{ fontSize: '0.8rem', color: '#3d3561' }}>
+                  {order.product}
                 </div>
-              </div>
-              <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: 16 }}>
-                <div style={{ fontWeight: 700, color: '#6d28d9', fontSize: '1rem' }}>{order.total}</div>
-                <span style={{
-                  display: 'inline-block', marginTop: 6,
-                  padding: '2px 10px', borderRadius: 99,
-                  fontSize: '0.7rem', fontWeight: 600,
-                  background: 'rgba(16,185,129,0.1)', color: '#059669',
-                  border: '1px solid rgba(16,185,129,0.25)',
-                }}>✓ {order.status}</span>
               </div>
             </div>
             {hovered === order.id && (
@@ -266,7 +254,7 @@ function StepComplaint({ order, onBack, onSubmit }) {
         </button>
         <h1 style={s.h1}>Complaint Details</h1>
         <p style={{ color: '#7c6fa0', fontSize: '0.875rem', marginTop: 4 }}>
-          Order <strong style={{ color: '#1a1733' }}>{order.id}</strong> · {order.date}
+          Order <strong style={{ color: '#1a1733' }}>{order.id}</strong> · {order.product}
         </p>
       </div>
 
@@ -357,7 +345,8 @@ function StepComplaint({ order, onBack, onSubmit }) {
 
 // ─── Step 3: Confirmation ─────────────────────────────────────────────────────
 function StepDone({ order, complaint, onReset }) {
-  const ticketId = complaint.ticket?.id || complaint.ticket?.ticketId || `TKT-${Date.now().toString().slice(-6)}`;
+  const { id, message, status } = complaint.ticket;
+  const statusLabel = { scheduled: 'Call scheduled', calling: 'Calling', completed: 'Call completed', failed: 'Call failed' }[status];
   const typeLabel = COMPLAINT_TYPES.find((c) => c.value === complaint.type)?.label || complaint.type;
 
   return (
@@ -374,10 +363,10 @@ function StepDone({ order, complaint, onReset }) {
         }}>✅</div>
 
         <h2 style={{ fontSize: '1.3rem', fontWeight: 700, color: '#1a1733', marginBottom: 8 }}>
-          Ticket Raised Successfully
+          {message ? 'Ticket Raised Successfully' : 'Complaint Already Raised'}
         </h2>
         <p style={{ color: '#7c6fa0', fontSize: '0.875rem', marginBottom: 28 }}>
-          Our team will review your complaint and get back within 24–48 hours.
+          {message || 'This order already has a complaint.'}
         </p>
 
         {/* Ticket summary */}
@@ -386,10 +375,10 @@ function StepDone({ order, complaint, onReset }) {
           borderRadius: 12, padding: '20px', textAlign: 'left', marginBottom: 28,
         }}>
           {[
-            { label: 'Ticket ID', value: ticketId },
+            { label: 'Ticket ID', value: id },
             { label: 'Order', value: order.id },
             { label: 'Complaint Type', value: typeLabel },
-            { label: 'Status', value: 'Under Review' },
+            { label: 'Status', value: statusLabel },
           ].map(({ label, value }) => (
             <div key={label} style={{
               display: 'flex', justifyContent: 'space-between',
