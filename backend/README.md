@@ -1,6 +1,6 @@
 # Fragrances Complaint Box
 
-A FastAPI demo for order complaints from fragrance retailers. The backend creates one complaint per order, schedules a mock callback 30 seconds later, and stores the result in SQLite for the wholesaler’s dashboard.
+A FastAPI backend for order complaints from fragrance retailers. It creates one complaint per order, starts a callback after 30 seconds, and stores the result in SQLite for the wholesaler’s dashboard. Local runs default to mock calls.
 
 ## Run locally
 
@@ -47,11 +47,32 @@ Wait about 30 seconds after submitting, then run `curl http://127.0.0.1:8000/com
 
 `FR-1001` completes with `outcome: replacement`. `FR-1002` completes with `outcome: escalated` and `support_callback_required: true`. Completed records include `transcript` and `agent_message`. Failed mock calls appear with `status: failed` and an error message. Timestamps are returned in UTC.
 
-The mock adapter uses fictional phone numbers and has TODOs for Sarvam call initiation and result ingestion. Replacement and support follow-up are recorded as outcomes for the wholesaler’s team.
+## Enable Sarvam callbacks
+
+Copy `backend/.env.example` to `backend/.env`, then fill in your Sarvam settings. From the `backend` folder, use `cp .env.example .env` on macOS or Linux, or `Copy-Item .env.example .env` in PowerShell. Git ignores `backend/.env`.
+
+FastAPI reads this file on startup. Variables set in the backend process environment take precedence. To enable real calls once the credentials and webhook are ready, set `COMPLAINT_CALL_PROVIDER=sarvam` and leave `SARVAM_MOCK_MODE=false`. Restart FastAPI to apply changes.
+
+| Variable | Value |
+| --- | --- |
+| `COMPLAINT_CALL_PROVIDER` | `sarvam` for provider calls, or `mock` for local development. |
+| `SARVAM_MOCK_MODE` | Optional. `true` forces the local mock callback. `false` honors `COMPLAINT_CALL_PROVIDER`. |
+| `SARVAM_API_KEY` | Sarvam workspace API key. |
+| `SARVAM_ORG_ID`, `SARVAM_WORKSPACE_ID` | Sarvam organization and workspace IDs. |
+| `SARVAM_AGENT_ID`, `SARVAM_AGENT_VERSION` | Agent ID and the positive integer version to call. |
+| `SARVAM_CONNECTION_ID`, `SARVAM_PHONE_NUMBER` | Telephony connection ID and the agent’s outgoing E.164 number. |
+| `SARVAM_WEBHOOK_URL` | Public HTTPS URL that routes to `POST /webhooks/sarvam`. |
+| `SARVAM_TEST_RECIPIENT` | Optional E.164 number you control. Overrides the order’s destination for every call while set. |
+
+The seeded orders use fictional numbers. To run a live test with a seeded order, set `SARVAM_TEST_RECIPIENT` to a number you’re authorized to call. Otherwise, Sarvam mode uses the retailer number stored on the order and rejects the seeded fictional destinations. Use `COMPLAINT_DB_PATH` with a separate database for provider testing. A new callback requires an order without an existing complaint.
+
+Route only `/webhooks/sarvam` through the public ingress. The local demo dashboard endpoints have no authentication. The webhook checks a per-call random token echoed in Sarvam’s metadata and matches the attempt ID once recorded. Duplicate deliveries acknowledge the original result. The worker does not redial an attempt on startup. A call awaiting its webhook stays in `calling`.
+
+Configure the Sarvam agent to emit `outcome` as `replacement` or `escalated` and optionally `agent_message` with the resolution it told the retailer. The dashboard stores the webhook transcript in turn order and uses the agent’s spoken turns if `agent_message` is absent. A connected call without a recognized decision is routed to support. Unanswered, busy, and failed calls appear as `failed`. For the provider contract, see [Start an outbound call](https://docs.sarvam.ai/voice-agents/api/instant-outbound/create) and [Instant outbound webhook](https://docs.sarvam.ai/voice-agents/api/instant-outbound/webhook-payload).
 
 ## Tests
 
-Run these commands from `backend` after creating the virtual environment.
+Run these commands from `backend` after creating the virtual environment. The Sarvam tests use a mocked HTTP transport and place no calls.
 
 ### macOS and Linux
 

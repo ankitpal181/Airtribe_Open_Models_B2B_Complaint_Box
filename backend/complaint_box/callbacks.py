@@ -1,10 +1,12 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 import logging
+from secrets import token_urlsafe
 from typing import Literal
 
 from anyio import sleep, to_thread
 
+from .sarvam import SarvamClient, SarvamDispatchError
 from .store import Store
 
 
@@ -23,8 +25,6 @@ CallAdapter = Callable[[str, str], Awaitable[CallResult]]
 
 
 async def mock_call(order_id: str, phone_number: str) -> CallResult:
-    # TODO: Initiate the call with Sarvam using the order reference and phone number.
-    # TODO: Ingest Sarvam's call result and map its transcript, agent message, and outcome.
     if order_id == 'FR-1001':
         issue = 'Two bottles arrived damaged.'
         message = 'We will arrange a replacement for the damaged bottles.'
@@ -39,19 +39,30 @@ async def mock_call(order_id: str, phone_number: str) -> CallResult:
 
 
 async def dispatch_callbacks(store: Store, call_adapter: CallAdapter,
-                             clock: Callable[[], float], poll_interval: float):
+                             clock: Callable[[], float], poll_interval: float,
+                             sarvam: SarvamClient | None):
     while True:
-        complaint = await to_thread.run_sync(store.claim_due, clock())
+        token = token_urlsafe(32) if sarvam is not None else None
+        complaint = await to_thread.run_sync(store.claim_due, clock(), token)
         if complaint is None:
             await sleep(poll_interval)
             continue
 
         complaint_id = complaint['id']
+        if sarvam is not None and token is not None:
+            try:
+                attempt_id = await sarvam.start_call(complaint['phone_number'], token)
+            except SarvamDispatchError as exc:
+                await to_thread.run_sync(store.fail_call, complaint_id, clock(), str(exc))
+            else:
+                await to_thread.run_sync(store.record_sarvam_attempt, complaint_id, attempt_id)
+            continue
+
         try:
             result = await call_adapter(complaint['order_id'], complaint['phone_number'])
         except Exception:
             logger.exception('Mock callback failed for complaint %s', complaint_id)
-            await to_thread.run_sync(store.fail_call, complaint_id, clock())
+            await to_thread.run_sync(store.fail_call, complaint_id, clock(), 'Mock callback failed.')
         else:
             await to_thread.run_sync(store.complete_call, complaint_id, clock(),
                                      result.transcript, result.agent_message, result.outcome)
