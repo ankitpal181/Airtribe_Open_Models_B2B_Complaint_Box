@@ -23,7 +23,7 @@ Orders List  →  Complaint Form  →  Ticket Confirmation
 | Framework | React (Vite) |
 | Styling | Vanilla CSS (inline styles, CSS variables) |
 | API | Fetch — centralised in `src/api.js` |
-| Backend | External service (not included) |
+| Backend | FastAPI in [`backend/`](backend/README.md) |
 
 ---
 
@@ -64,13 +64,7 @@ npm install
 
 ### 2. Configure the backend URL
 
-Copy `.env.example` and set your backend's base URL:
-```bash
-cp .env.example .env
-```
-```env
-VITE_API_BASE_URL=http://localhost:3001
-```
+Start FastAPI using the [backend setup instructions](backend/README.md). The Vite dev server uses `http://localhost:8000` by default. To use a different API URL, create a `.env` file with `VITE_API_BASE_URL` set to that URL.
 
 ### 3. Run the dev server
 ```bash
