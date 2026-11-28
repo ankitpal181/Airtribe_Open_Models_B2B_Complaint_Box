@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 
 from anyio import create_task_group, to_thread
 from fastapi import FastAPI, HTTPException, Path as ApiPath, Response
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from .callbacks import CallAdapter, Outcome, dispatch_callbacks, mock_call
@@ -65,6 +66,12 @@ def create_app(db_path: Path | None = None, *, call_adapter: CallAdapter = mock_
                 tasks.cancel_scope.cancel()
 
     app = FastAPI(title='Fragrances Complaint Box', lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=['http://localhost:5173', 'http://127.0.0.1:5173'],
+        allow_methods=['GET', 'POST'],
+        allow_headers=['Content-Type'],
+    )
 
     @app.get('/orders')
     def list_orders() -> list[Order]:

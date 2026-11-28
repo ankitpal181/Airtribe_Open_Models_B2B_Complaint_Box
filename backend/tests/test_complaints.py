@@ -98,6 +98,29 @@ def test_unknown_order_and_complaint_return_404(app_factory):
         assert client.get('/complaints').json() == []
 
 
+@pytest.mark.parametrize('origin', ['http://localhost:5173', 'http://127.0.0.1:5173'])
+def test_vite_origin_can_load_orders_and_submit_complaints(app_factory, origin):
+    with TestClient(app_factory()) as client:
+        for method, path in [('GET', '/orders'), ('POST', '/orders/FR-1001/complaints')]:
+            preflight = client.options(path, headers={
+                'Origin': origin,
+                'Access-Control-Request-Method': method,
+                'Access-Control-Request-Headers': 'content-type',
+            })
+            assert preflight.status_code == 200
+            assert preflight.headers['access-control-allow-origin'] == origin
+
+        orders = client.get('/orders', headers={'Origin': origin})
+        assert orders.headers['access-control-allow-origin'] == origin
+        complaint = client.post('/orders/FR-1001/complaints', headers={'Origin': origin},
+                                json={'type': 'damaged', 'description': 'Two bottles broke.'})
+        assert complaint.status_code == 201
+        assert complaint.headers['access-control-allow-origin'] == origin
+
+        unlisted = client.get('/orders', headers={'Origin': 'https://unlisted.example'})
+        assert 'access-control-allow-origin' not in unlisted.headers
+
+
 def test_simultaneous_requests_create_one_complaint(app_factory):
     barrier = Barrier(6)
 

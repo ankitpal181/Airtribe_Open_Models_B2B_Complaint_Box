@@ -1,14 +1,11 @@
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8000' : '');
 
 async function request(path, options = {}) {
-  const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options.headers },
-    ...options,
-  });
+  const res = await fetch(`${BASE_URL}${path}`, options);
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ message: res.statusText }));
-    throw new Error(error.message || `Request failed: ${res.status}`);
+    throw new Error(error.detail || error.message || `Request failed: ${res.status}`);
   }
 
   return res.json();
@@ -21,5 +18,6 @@ export const getOrders = () => request('/orders');
 export const postComplaint = ({ orderId, ...rest }) =>
   request(`/orders/${orderId}/complaints`, {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(rest),
   });
