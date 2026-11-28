@@ -21,3 +21,14 @@ export const postComplaint = ({ orderId, ...rest }) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(rest),
   });
+
+/**
+ * GET /complaints — fetch all complaints (wholesaler analytics view)
+ * Supported filters: from, to, category, product, customerId
+ */
+export const getComplaints = (filters = {}) => {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([k, v]) => { if (v) params.set(k, v); });
+  const qs = params.toString();
+  return request(`/complaints${qs ? `?${qs}` : ''}`);
+};

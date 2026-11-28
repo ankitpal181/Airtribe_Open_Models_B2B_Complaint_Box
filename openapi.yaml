@@ -1,0 +1,382 @@
+openapi: 3.0.3
+info:
+  title: Fragrances B2B Complaint Portal API
+  description: >
+    API specification for the Fragrances B2B Retailer Complaint & Wholesaler Analytics Portal.
+    Provides endpoints for retailers to view orders and file complaints, and for wholesalers to query complaint analytics.
+  version: 1.0.0
+servers:
+  - url: http://localhost:3001
+    description: Local development backend
+  - url: https://api.fragrances.internal
+    description: Production backend
+
+paths:
+  /orders:
+    get:
+      summary: Get Retailer Orders
+      description: Fetches past orders for the retailer. Used on the complaint submission step to pick an order.
+      operationId: getOrders
+      tags:
+        - Orders
+      parameters:
+        - name: customerId
+          in: query
+          required: false
+          description: Retailer / Customer ID (optional if derived from auth header/session)
+          schema:
+            type: string
+            example: RTL-04821
+      responses:
+        '200':
+          description: Successfully fetched list of orders.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+              example:
+                - id: "ORD-20241041"
+                  date: "2026-11-20"
+                  total: "₹1,24,500"
+                  status: "Delivered"
+                  items:
+                    - "Chanel No.5 EDP 100ml (x10)"
+                    - "Dior Sauvage EDT 60ml (x20)"
+                - id: "ORD-20241029"
+                  date: "2026-11-12"
+                  total: "₹78,200"
+                  status: "Delivered"
+                  items:
+                    - "Gucci Bloom EDP 50ml (x15)"
+                - id: "ORD-20241015"
+                  date: "2026-11-05"
+                  total: "₹2,10,000"
+                  status: "Delivered"
+                  items:
+                    - "Armani Acqua di Gio 75ml (x25)"
+                    - "Hugo Boss Bottled EDT 100ml (x30)"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /orders/{order_id}/complaints:
+    post:
+      summary: Raise Complaint on Order
+      description: Submits a new complaint ticket against a specific delivered order.
+      operationId: createComplaint
+      tags:
+        - Complaints
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          description: Unique identifier of the order
+          schema:
+            type: string
+            example: ORD-20241041
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateComplaintRequest'
+            example:
+              type: "damaged"
+              description: "3 bottles of Dior Sauvage arrived shattered inside carton #2 with leak damage."
+      responses:
+        '201':
+          description: Complaint ticket successfully raised.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComplaintTicket'
+              example:
+                id: "TKT-849201"
+                orderId: "ORD-20241041"
+                type: "damaged"
+                description: "3 bottles of Dior Sauvage arrived shattered inside carton #2 with leak damage."
+                status: "Under Review"
+                createdAt: "2026-11-28T07:45:00.000Z"
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /complaints:
+    get:
+      summary: Query Complaints (Wholesaler Analytics)
+      description: Returns complaints filtered by date range, category, product, or customer ID for analytics charts and tables.
+      operationId: getComplaints
+      tags:
+        - Complaints
+        - Analytics
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: Filter complaints logged on or after this date (YYYY-MM-DD)
+          schema:
+            type: string
+            format: date
+            example: "2026-10-01"
+        - name: to
+          in: query
+          required: false
+          description: Filter complaints logged on or before this date (YYYY-MM-DD)
+          schema:
+            type: string
+            format: date
+            example: "2026-11-28"
+        - name: category
+          in: query
+          required: false
+          description: Filter by complaint category type
+          schema:
+            $ref: '#/components/schemas/ComplaintCategory'
+        - name: product
+          in: query
+          required: false
+          description: Filter by product name (case-insensitive substring search)
+          schema:
+            type: string
+            example: "Dior Sauvage"
+        - name: customerId
+          in: query
+          required: false
+          description: Filter by retailer customer ID
+          schema:
+            type: string
+            example: "RTL-04821"
+      responses:
+        '200':
+          description: Successfully retrieved matching complaints.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ComplaintItem'
+              example:
+                - id: "CMP-001"
+                  orderId: "ORD-20241041"
+                  customerId: "RTL-04821"
+                  customerName: "Aroma Luxe Retail"
+                  product: "Chanel No.5 EDP 100ml"
+                  category: "damaged"
+                  date: "2026-11-21"
+                  description: "Box was damaged during transit, bottle broken."
+                  status: "under_review"
+                - id: "CMP-002"
+                  orderId: "ORD-20241041"
+                  customerId: "RTL-04821"
+                  customerName: "Aroma Luxe Retail"
+                  product: "Dior Sauvage EDT 60ml"
+                  category: "short_shipment"
+                  date: "2026-11-22"
+                  description: "Invoice says 20 bottles, only 18 delivered."
+                  status: "resolved"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  schemas:
+    Order:
+      type: object
+      required:
+        - id
+        - date
+        - total
+        - status
+        - items
+      properties:
+        id:
+          type: string
+          description: Unique order reference number
+          example: ORD-20241041
+        date:
+          type: string
+          format: date
+          description: Date order was placed or delivered (YYYY-MM-DD)
+          example: "2026-11-20"
+        total:
+          type: string
+          description: Formatted order monetary value
+          example: "₹1,24,500"
+        status:
+          type: string
+          description: Delivery status of the order
+          example: "Delivered"
+        items:
+          type: array
+          description: List of line items included in the order
+          items:
+            type: string
+          example:
+            - "Chanel No.5 EDP 100ml (x10)"
+            - "Dior Sauvage EDT 60ml (x20)"
+
+    ComplaintCategory:
+      type: string
+      description: Categorical reason for the complaint
+      enum:
+        - wrong_product
+        - damaged
+        - short_shipment
+        - near_expiry
+        - authenticity
+        - late_delivery
+        - other
+      example: damaged
+
+    CreateComplaintRequest:
+      type: object
+      required:
+        - type
+        - description
+      properties:
+        type:
+          $ref: '#/components/schemas/ComplaintCategory'
+        description:
+          type: string
+          minLength: 10
+          maxLength: 2000
+          description: Detailed explanation of the issue encountered with the order
+          example: "3 bottles of Dior Sauvage arrived shattered inside carton #2 with leak damage."
+
+    ComplaintTicket:
+      type: object
+      required:
+        - id
+        - orderId
+        - type
+        - description
+        - status
+      properties:
+        id:
+          type: string
+          description: Unique ticket tracking identifier
+          example: "TKT-849201"
+        orderId:
+          type: string
+          description: The order against which the complaint was raised
+          example: "ORD-20241041"
+        type:
+          $ref: '#/components/schemas/ComplaintCategory'
+        description:
+          type: string
+          description: The submitted issue description
+          example: "3 bottles of Dior Sauvage arrived shattered inside carton #2."
+        status:
+          type: string
+          description: Current lifecycle status of the ticket
+          example: "Under Review"
+        createdAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp of ticket creation
+          example: "2026-11-28T07:45:00.000Z"
+
+    ComplaintItem:
+      type: object
+      required:
+        - id
+        - orderId
+        - category
+        - product
+        - date
+      properties:
+        id:
+          type: string
+          description: Unique complaint/ticket identifier
+          example: "CMP-001"
+        orderId:
+          type: string
+          description: Associated order identifier
+          example: "ORD-20241041"
+        customerId:
+          type: string
+          description: Retailer customer code
+          example: "RTL-04821"
+        customerName:
+          type: string
+          description: Retailer display name
+          example: "Aroma Luxe Retail"
+        product:
+          type: string
+          description: Product name associated with the complaint
+          example: "Chanel No.5 EDP 100ml"
+        category:
+          $ref: '#/components/schemas/ComplaintCategory'
+        date:
+          type: string
+          format: date
+          description: Date of complaint submission (YYYY-MM-DD)
+          example: "2026-11-21"
+        description:
+          type: string
+          description: Details of the complaint
+          example: "Transit damage, broken glass."
+        status:
+          type: string
+          description: Ticket status
+          example: "under_review"
+
+    ApiError:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          description: Human-readable error message
+          example: "Order not found"
+        code:
+          type: string
+          description: Error code machine identifier
+          example: "ORDER_NOT_FOUND"
+        errors:
+          type: array
+          description: Optional list of field validation errors
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                example: "description"
+              issue:
+                type: string
+                example: "Must be at least 10 characters"
+
+  responses:
+    BadRequestError:
+      description: Invalid request parameters or body.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            message: "Validation failed"
+            errors:
+              - field: "description"
+                issue: "Description must be at least 10 characters long"
+
+    NotFoundError:
+      description: Requested resource was not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            message: "Order ORD-20241041 not found"
+
+    InternalServerError:
+      description: Unexpected server error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            message: "An internal server error occurred"
