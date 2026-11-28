@@ -2,6 +2,8 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 import sqlite3
 
+from .sarvam import SarvamResult
+
 
 DEMO_ORDERS = (
     ('FR-1001', 'Cedar Lane Perfumery', 'Amber Woods Eau de Parfum', '+12025550101'),
@@ -45,13 +47,21 @@ class Store:
                 CREATE INDEX IF NOT EXISTS complaints_due
                     ON complaints (scheduled_call_at, id) WHERE status = 'scheduled';
             ''')
+            columns = {column['name'] for column in connection.execute('PRAGMA table_info(complaints)')}
+            for name in ('sarvam_token', 'sarvam_attempt_id', 'sarvam_interaction_id'):
+                if name not in columns:
+                    connection.execute(f'ALTER TABLE complaints ADD COLUMN {name} TEXT')
+            connection.execute('''
+                CREATE UNIQUE INDEX IF NOT EXISTS complaints_sarvam_token
+                ON complaints (sarvam_token) WHERE sarvam_token IS NOT NULL
+            ''')
             connection.executemany('''
                 INSERT INTO orders (id, retailer, product, phone_number)
                 VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING
             ''', DEMO_ORDERS)
             connection.execute('''
                 UPDATE complaints SET status = 'scheduled', call_started_at = NULL
-                WHERE status = 'calling'
+                WHERE status = 'calling' AND sarvam_token IS NULL
             ''')
 
     def list_orders(self):
@@ -78,17 +88,17 @@ class Store:
         with self.connection() as connection:
             return connection.execute('SELECT * FROM complaints WHERE id = ?', (complaint_id,)).fetchone()
 
-    def claim_due(self, now: float):
+    def claim_due(self, now: float, sarvam_token: str | None):
         with self.connection() as connection:
             return connection.execute('''
-                UPDATE complaints SET status = 'calling', call_started_at = ?
+                UPDATE complaints SET status = 'calling', call_started_at = ?, sarvam_token = ?
                 WHERE id = (
                     SELECT id FROM complaints WHERE status = 'scheduled' AND scheduled_call_at <= ?
                     ORDER BY scheduled_call_at, id LIMIT 1
                 )
                 RETURNING id, order_id,
                     (SELECT phone_number FROM orders WHERE orders.id = complaints.order_id) AS phone_number
-            ''', (now, now)).fetchone()
+            ''', (now, sarvam_token, now)).fetchone()
 
     def complete_call(self, complaint_id: int, now: float, transcript: str,
                       agent_message: str, outcome: str):
@@ -99,9 +109,33 @@ class Store:
                 WHERE id = ?
             ''', (now, transcript, agent_message, outcome, complaint_id))
 
-    def fail_call(self, complaint_id: int, now: float):
+    def fail_call(self, complaint_id: int, now: float, error: str):
         with self.connection() as connection:
             connection.execute('''
                 UPDATE complaints SET status = 'failed', call_finished_at = ?, error = ?
-                WHERE id = ?
-            ''', (now, 'Mock callback failed.', complaint_id))
+                WHERE id = ? AND status = 'calling' AND sarvam_attempt_id IS NULL
+            ''', (now, error, complaint_id))
+
+    def record_sarvam_attempt(self, complaint_id: int, attempt_id: str):
+        with self.connection() as connection:
+            connection.execute('''
+                UPDATE complaints SET sarvam_attempt_id = ?
+                WHERE id = ? AND sarvam_attempt_id IS NULL AND status = 'calling'
+            ''', (attempt_id, complaint_id))
+
+    def finish_sarvam_call(self, token: str, attempt_id: str, interaction_id: str | None,
+                           result: SarvamResult, now: float) -> bool:
+        with self.connection() as connection:
+            updated = connection.execute('''
+                UPDATE complaints SET status = ?, call_finished_at = ?, transcript = ?,
+                    agent_message = ?, outcome = ?, error = ?, sarvam_attempt_id = ?,
+                    sarvam_interaction_id = ?
+                WHERE sarvam_token = ? AND (sarvam_attempt_id IS NULL OR sarvam_attempt_id = ?)
+                    AND (status = 'calling' OR (status = 'failed' AND sarvam_attempt_id IS NULL))
+            ''', (result.status, now, result.transcript, result.agent_message, result.outcome,
+                  result.error, attempt_id, interaction_id, token, attempt_id))
+            if updated.rowcount:
+                return True
+            return connection.execute('''
+                SELECT 1 FROM complaints WHERE sarvam_token = ? AND sarvam_attempt_id = ?
+            ''', (token, attempt_id)).fetchone() is not None
